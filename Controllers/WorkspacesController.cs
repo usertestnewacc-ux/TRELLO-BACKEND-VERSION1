@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TrelloCloneAPI.DTOs;
 using TrelloCloneAPI.Services;
@@ -6,6 +8,7 @@ namespace TrelloCloneAPI.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class WorkspacesController : ControllerBase
 {
     private readonly IWorkspaceService _workspaceService;
@@ -32,6 +35,10 @@ public class WorkspacesController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(CreateWorkspaceDto dto)
     {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(userIdStr, out var userId))
+            dto = dto with { OwnerId = userId };
+
         var workspace = await _workspaceService.CreateAsync(dto);
         return CreatedAtAction(nameof(Get), new { id = workspace.Id }, workspace);
     }
@@ -57,3 +64,4 @@ public class WorkspacesController : ControllerBase
         return CreatedAtAction(nameof(AddMember), new { id = member.Id }, member);
     }
 }
+

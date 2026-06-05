@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TrelloCloneAPI.DTOs;
 using TrelloCloneAPI.Services;
@@ -6,6 +7,7 @@ namespace TrelloCloneAPI.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class CardsController : ControllerBase
 {
     private readonly ICardService _cardService;

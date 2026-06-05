@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TrelloCloneAPI.DTOs;
 using TrelloCloneAPI.Services;
@@ -6,6 +8,7 @@ namespace TrelloCloneAPI.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class BoardsController : ControllerBase
 {
     private readonly IBoardService _boardService;
@@ -32,6 +35,10 @@ public class BoardsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(CreateBoardDto dto)
     {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(userIdStr, out var userId))
+            dto = dto with { CreatedById = userId };
+
         var board = await _boardService.CreateAsync(dto);
         return CreatedAtAction(nameof(Get), new { id = board.Id }, board);
     }

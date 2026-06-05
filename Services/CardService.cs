@@ -61,6 +61,7 @@ public class CardService : ICardService
         var card = await _context.Cards.FindAsync(id);
         if (card is null) return null;
 
+        if (dto.ListId.HasValue) card.ListId = dto.ListId.Value;
         if (!string.IsNullOrWhiteSpace(dto.Title)) card.Title = dto.Title.Trim();
         if (dto.Description is not null) card.Description = dto.Description;
         if (dto.Priority is not null) card.Priority = dto.Priority;
