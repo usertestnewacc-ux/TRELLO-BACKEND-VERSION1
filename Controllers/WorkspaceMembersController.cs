@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -30,12 +31,12 @@ public class WorkspaceMembersController : ControllerBase
         var members = await _context.WorkspaceMembers
             .Include(wm => wm.User)
             .Where(wm => wm.WorkspaceId == workspaceId)
-            .Select(wm => new WorkspaceMemberDetailDto(
-                wm.Id,
-                wm.WorkspaceId,
-                wm.UserId,
-                wm.User != null ? wm.User.Email : null,
-                wm.Role))
+                .Select(wm => new WorkspaceMemberDetailDto(
+                    wm.Id,
+                    wm.WorkspaceId,
+                    wm.UserId,
+                    wm.User != null ? wm.User.Email : null,
+                    wm.Role))
             .ToListAsync();
 
         return Ok(members);
@@ -78,6 +79,20 @@ public class WorkspaceMembersController : ControllerBase
         };
 
         _context.WorkspaceMembers.Add(member);
+
+        var currentUserIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(currentUserIdStr, out var currentUserId))
+        {
+            _context.ActivityLogs.Add(new ActivityLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = currentUserId,
+                Action = $"Invited member '{user.Email}' to workspace",
+                EntityType = "Workspace",
+                EntityId = dto.WorkspaceId.ToString(),
+                CreatedAt = DateTime.UtcNow
+            });
+        }
         await _context.SaveChangesAsync();
 
         return CreatedAtAction(nameof(Get), new { workspaceId = dto.WorkspaceId },

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -78,6 +79,20 @@ public class BoardMembersController : ControllerBase
         };
 
         _context.BoardMembers.Add(member);
+
+        var currentUserIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(currentUserIdStr, out var currentUserId))
+        {
+            _context.ActivityLogs.Add(new ActivityLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = currentUserId,
+                Action = $"Invited member '{user.Email}' to board",
+                EntityType = "Board",
+                EntityId = dto.BoardId.ToString(),
+                CreatedAt = DateTime.UtcNow
+            });
+        }
         await _context.SaveChangesAsync();
 
         return CreatedAtAction(nameof(Get), new { boardId = dto.BoardId },

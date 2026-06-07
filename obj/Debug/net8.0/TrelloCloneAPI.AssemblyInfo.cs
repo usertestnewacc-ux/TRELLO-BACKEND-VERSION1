@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("TrelloCloneAPI")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c2604f5a92a3b1cb87bfdb4e9bae58a811b27e61")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+81173dbf2c4d6015ff11f4327cfab748d4773740")]
 [assembly: System.Reflection.AssemblyProductAttribute("TrelloCloneAPI")]
 [assembly: System.Reflection.AssemblyTitleAttribute("TrelloCloneAPI")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

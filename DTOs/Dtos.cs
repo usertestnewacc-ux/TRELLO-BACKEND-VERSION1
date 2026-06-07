@@ -16,7 +16,7 @@ public record UpdateWorkspaceDto(string? Name, string? Description);
 public record WorkspaceMemberDto(Guid Id, Guid WorkspaceId, Guid UserId, string? Role);
 public record CreateWorkspaceMemberDto(Guid WorkspaceId, Guid UserId, string? Role);
 
-public record BoardDto(Guid Id, Guid WorkspaceId, string Name, string? Description, Guid CreatedById, DateTime CreatedAt);
+public record BoardDto(Guid Id, Guid WorkspaceId, string WorkspaceName, string Name, string? Description, Guid CreatedById, DateTime CreatedAt);
 public record CreateBoardDto(Guid WorkspaceId, string Name, string? Description, Guid CreatedById);
 public record UpdateBoardDto(string? Name, string? Description);
 
