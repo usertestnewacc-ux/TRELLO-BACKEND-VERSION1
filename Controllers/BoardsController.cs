@@ -1,24 +1,34 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using TrelloCloneAPI.Data;
 using TrelloCloneAPI.DTOs;
+using TrelloCloneAPI.Models;
 using TrelloCloneAPI.Services;
 
 namespace TrelloCloneAPI.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class BoardsController : ControllerBase
 {
     private readonly IBoardService _boardService;
+    private readonly TrelloDbContext _context;
 
-    public BoardsController(IBoardService boardService)
+    public BoardsController(IBoardService boardService, TrelloDbContext context)
     {
         _boardService = boardService;
+        _context = context;
     }
 
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
-        var boards = await _boardService.GetAllAsync();
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        Guid? userId = Guid.TryParse(userIdStr, out var id) ? id : null;
+        var boards = await _boardService.GetAllAsync(userId);
         return Ok(boards);
     }
 
@@ -26,13 +36,48 @@ public class BoardsController : ControllerBase
     public async Task<IActionResult> Get(Guid id)
     {
         var board = await _boardService.GetByIdAsync(id);
-        return board is null ? NotFound() : Ok(board);
+        if (board is null) return NotFound();
+
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(userIdStr, out var userId))
+        {
+            var isAuthorized = board.CreatedById == userId ||
+                               await _context.BoardMembers.AnyAsync(m => m.BoardId == id && m.UserId == userId) ||
+                               await _context.Workspaces.AnyAsync(w => w.Id == board.WorkspaceId && 
+                                   (w.OwnerId == userId || w.Members.Any(m => m.UserId == userId)));
+                               
+            if (!isAuthorized)
+            {
+                return Forbid();
+            }
+        }
+
+        return Ok(board);
     }
 
     [HttpPost]
     public async Task<IActionResult> Create(CreateBoardDto dto)
     {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(userIdStr, out var userId))
+            dto = dto with { CreatedById = userId };
+
         var board = await _boardService.CreateAsync(dto);
+
+        if (Guid.TryParse(userIdStr, out var uId))
+        {
+            _context.ActivityLogs.Add(new ActivityLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = uId,
+                Action = $"Created board '{board.Name}'",
+                EntityType = "Board",
+                EntityId = board.Id.ToString(),
+                CreatedAt = DateTime.UtcNow
+            });
+            await _context.SaveChangesAsync();
+        }
+
         return CreatedAtAction(nameof(Get), new { id = board.Id }, board);
     }
 
@@ -46,8 +91,26 @@ public class BoardsController : ControllerBase
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
+        var board = await _boardService.GetByIdAsync(id);
         var deleted = await _boardService.DeleteAsync(id);
-        return deleted ? NoContent() : NotFound();
+        if (!deleted) return NotFound();
+
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(userIdStr, out var userId) && board is not null)
+        {
+            _context.ActivityLogs.Add(new ActivityLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = userId,
+                Action = $"Deleted board '{board.Name}'",
+                EntityType = "Board",
+                EntityId = board.Id.ToString(),
+                CreatedAt = DateTime.UtcNow
+            });
+            await _context.SaveChangesAsync();
+        }
+
+        return NoContent();
     }
 
     [HttpPost("members")]

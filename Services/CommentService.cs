@@ -8,6 +8,7 @@ namespace TrelloCloneAPI.Services;
 public interface ICommentService
 {
     Task<IEnumerable<CommentDto>> GetAllAsync();
+    Task<IEnumerable<CommentDto>> GetByCardIdAsync(Guid cardId);
     Task<CommentDto?> GetByIdAsync(Guid id);
     Task<CommentDto> CreateAsync(CreateCommentDto dto);
     Task<bool> DeleteAsync(Guid id);
@@ -25,6 +26,15 @@ public class CommentService : ICommentService
     public async Task<IEnumerable<CommentDto>> GetAllAsync()
     {
         return await _context.Comments
+            .Select(c => new CommentDto(c.Id, c.CardId, c.UserId, c.CommentText, c.CreatedAt))
+            .ToListAsync();
+    }
+
+    public async Task<IEnumerable<CommentDto>> GetByCardIdAsync(Guid cardId)
+    {
+        return await _context.Comments
+            .Where(c => c.CardId == cardId)
+            .OrderBy(c => c.CreatedAt)
             .Select(c => new CommentDto(c.Id, c.CardId, c.UserId, c.CommentText, c.CreatedAt))
             .ToListAsync();
     }

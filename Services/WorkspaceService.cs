@@ -7,7 +7,7 @@ namespace TrelloCloneAPI.Services;
 
 public interface IWorkspaceService
 {
-    Task<IEnumerable<WorkspaceDto>> GetAllAsync();
+    Task<IEnumerable<WorkspaceDto>> GetAllAsync(Guid? userId = null);
     Task<WorkspaceDto?> GetByIdAsync(Guid id);
     Task<WorkspaceDto> CreateAsync(CreateWorkspaceDto dto);
     Task<WorkspaceDto?> UpdateAsync(Guid id, UpdateWorkspaceDto dto);
@@ -24,9 +24,14 @@ public class WorkspaceService : IWorkspaceService
         _context = context;
     }
 
-    public async Task<IEnumerable<WorkspaceDto>> GetAllAsync()
+    public async Task<IEnumerable<WorkspaceDto>> GetAllAsync(Guid? userId = null)
     {
-        return await _context.Workspaces
+        IQueryable<Workspace> query = _context.Workspaces;
+        if (userId.HasValue)
+        {
+            query = query.Where(w => w.OwnerId == userId.Value || w.Members.Any(m => m.UserId == userId.Value));
+        }
+        return await query
             .Select(w => new WorkspaceDto(w.Id, w.Name, w.Description, w.OwnerId, w.CreatedAt))
             .ToListAsync();
     }

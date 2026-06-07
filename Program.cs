@@ -2,10 +2,13 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.IO;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 using Pomelo.EntityFrameworkCore.MySql.Infrastructure;
 using TrelloCloneAPI.Data;
 using TrelloCloneAPI.Models;
@@ -26,14 +29,43 @@ builder.Services.AddScoped<IRoleService, RoleService>();
 builder.Services.AddScoped<IWorkspaceService, WorkspaceService>();
 builder.Services.AddScoped<IBoardService, BoardService>();
 builder.Services.AddScoped<IListService, ListService>();
+builder.Services.AddScoped<IListManagementService, ListManagementService>();
 builder.Services.AddScoped<ICardService, CardService>();
+builder.Services.AddScoped<ICardManagementService, CardManagementService>();
 builder.Services.AddScoped<ICommentService, CommentService>();
 builder.Services.AddScoped<IAttachmentService, AttachmentService>();
 builder.Services.AddScoped<IActivityLogService, ActivityLogService>();
+builder.Services.AddScoped<IReportService, ReportService>();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Enter your JWT token (do not prepend 'Bearer ' as Swagger will add it automatically)."
+    });
+
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
 
 builder.Services.AddCors(options =>
 {
@@ -65,6 +97,14 @@ builder.Services.AddAuthorization(options =>
 });
 
 var app = builder.Build();
+
+var uploadsPath = Path.Combine(app.Environment.ContentRootPath, "uploads");
+Directory.CreateDirectory(uploadsPath);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsPath),
+    RequestPath = "/uploads"
+});
 
 if (app.Environment.IsDevelopment())
 {
@@ -104,6 +144,8 @@ app.MapPost("/auth/register", async (RegisterRequest request, TrelloDbContext co
     {
         Id = Guid.NewGuid(),
         Email = email,
+        FirstName = request.FirstName?.Trim(),
+        LastName = request.LastName?.Trim(),
         PasswordHash = CreatePasswordHash(request.Password),
         RoleId = role?.Id,
         Status = "Active",
@@ -113,8 +155,9 @@ app.MapPost("/auth/register", async (RegisterRequest request, TrelloDbContext co
     context.Users.Add(user);
     await context.SaveChangesAsync();
 
-    var token = GenerateJwtToken(user, new[] { role?.RoleName ?? "Member" });
-    return Results.Ok(new AuthResponse(token, user.Email, new[] { role?.RoleName ?? "Member" }));
+    var roleName = role?.RoleName ?? "Member";
+    var token = GenerateJwtToken(user, new[] { roleName });
+    return Results.Ok(new AuthResponse(token, user.Email, new[] { roleName }, user.FirstName, user.LastName, user.Id.ToString()));
 })
 .AllowAnonymous();
 
@@ -134,7 +177,7 @@ app.MapPost("/auth/login", async (LoginRequest request, TrelloDbContext context)
 
     var roles = existingUser.Role is not null ? new[] { existingUser.Role.RoleName } : new[] { "Member" };
     var token = GenerateJwtToken(existingUser, roles);
-    return Results.Ok(new AuthResponse(token, existingUser.Email, roles));
+    return Results.Ok(new AuthResponse(token, existingUser.Email, roles, existingUser.FirstName, existingUser.LastName, existingUser.Id.ToString()));
 })
 .AllowAnonymous();
 
@@ -160,11 +203,11 @@ app.MapGet("/auth/profile", async (ClaimsPrincipal user, TrelloDbContext context
 app.MapGet("/auth/users", async (TrelloDbContext context) =>
 {
     var users = await context.Users.Include(u => u.Role)
-        .Select(u => new { u.Email, Roles = new[] { u.Role != null ? u.Role.RoleName : "Member" } })
+        .Select(u => new { u.Id, u.Email, Roles = new[] { u.Role != null ? u.Role.RoleName : "Member" } })
         .ToListAsync();
     return Results.Ok(users);
 })
-.RequireAuthorization("AdminOnly");
+.RequireAuthorization();
 
 app.MapPut("/auth/role", async (RoleUpdateRequest request, TrelloDbContext context) =>
 {
@@ -266,9 +309,16 @@ string GenerateJwtToken(User user, IEnumerable<string> roles)
 
     var claims = new List<Claim>
     {
+        new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
         new Claim(ClaimTypes.Name, user.Email),
-        new Claim(JwtRegisteredClaimNames.Sub, user.Email)
+        new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+        new Claim(JwtRegisteredClaimNames.Email, user.Email)
     };
+
+    if (!string.IsNullOrEmpty(user.FirstName))
+        claims.Add(new Claim(JwtRegisteredClaimNames.GivenName, user.FirstName));
+    if (!string.IsNullOrEmpty(user.LastName))
+        claims.Add(new Claim(JwtRegisteredClaimNames.FamilyName, user.LastName));
 
     claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
@@ -283,9 +333,9 @@ string GenerateJwtToken(User user, IEnumerable<string> roles)
 }
 
 record LoginRequest(string Email, string Password);
-record RegisterRequest(string Email, string Password);
+record RegisterRequest(string Email, string Password, string? FirstName = null, string? LastName = null);
 record RoleUpdateRequest(string Email, string Role);
-record AuthResponse(string Token, string Email, string[] Roles);
+record AuthResponse(string Token, string Email, string[] Roles, string? FirstName = null, string? LastName = null, string? UserId = null);
 record UserInfo(string Email, string[] Roles);
 
 record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)

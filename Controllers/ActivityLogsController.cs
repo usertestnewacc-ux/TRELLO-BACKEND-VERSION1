@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TrelloCloneAPI.DTOs;
 using TrelloCloneAPI.Services;
@@ -6,6 +7,7 @@ namespace TrelloCloneAPI.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class ActivityLogsController : ControllerBase
 {
     private readonly IActivityLogService _activityLogService;
@@ -19,6 +21,20 @@ public class ActivityLogsController : ControllerBase
     public async Task<IActionResult> GetAll()
     {
         var logs = await _activityLogService.GetAllAsync();
+        return Ok(logs);
+    }
+
+    [HttpGet("entity/{entityType}/{entityId}")]
+    public async Task<IActionResult> GetByEntity(string entityType, string entityId)
+    {
+        var logs = await _activityLogService.GetByEntityAsync(entityType, entityId);
+        return Ok(logs);
+    }
+
+    [HttpGet("user/{userId:guid}")]
+    public async Task<IActionResult> GetByUserId(Guid userId)
+    {
+        var logs = await _activityLogService.GetByUserIdAsync(userId);
         return Ok(logs);
     }
 

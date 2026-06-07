@@ -8,6 +8,8 @@ namespace TrelloCloneAPI.Services;
 public interface IActivityLogService
 {
     Task<IEnumerable<ActivityLogDto>> GetAllAsync();
+    Task<IEnumerable<ActivityLogDto>> GetByUserIdAsync(Guid userId);
+    Task<IEnumerable<ActivityLogDto>> GetByEntityAsync(string entityType, string entityId);
     Task<ActivityLogDto?> GetByIdAsync(Guid id);
     Task<ActivityLogDto> CreateAsync(CreateActivityLogDto dto);
 }
@@ -24,6 +26,24 @@ public class ActivityLogService : IActivityLogService
     public async Task<IEnumerable<ActivityLogDto>> GetAllAsync()
     {
         return await _context.ActivityLogs
+            .Select(a => new ActivityLogDto(a.Id, a.UserId, a.Action, a.EntityType, a.EntityId, a.CreatedAt))
+            .ToListAsync();
+    }
+
+    public async Task<IEnumerable<ActivityLogDto>> GetByUserIdAsync(Guid userId)
+    {
+        return await _context.ActivityLogs
+            .Where(a => a.UserId == userId)
+            .OrderByDescending(a => a.CreatedAt)
+            .Select(a => new ActivityLogDto(a.Id, a.UserId, a.Action, a.EntityType, a.EntityId, a.CreatedAt))
+            .ToListAsync();
+    }
+
+    public async Task<IEnumerable<ActivityLogDto>> GetByEntityAsync(string entityType, string entityId)
+    {
+        return await _context.ActivityLogs
+            .Where(a => a.EntityType == entityType && a.EntityId == entityId)
+            .OrderByDescending(a => a.CreatedAt)
             .Select(a => new ActivityLogDto(a.Id, a.UserId, a.Action, a.EntityType, a.EntityId, a.CreatedAt))
             .ToListAsync();
     }
